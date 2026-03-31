@@ -32,7 +32,7 @@ boss-cli export          job_sniffler/scraper.py       lark-cli sheets +create
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/YueyueYoYo/job-sniffler.git
+git clone https://github.com/yueyuem77/job-sniffler.git
 cd job-sniffler
 
 # Install Python dependencies
