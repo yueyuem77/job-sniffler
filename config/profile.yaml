@@ -1,0 +1,76 @@
+# job-sniffler profile — edit to match your target role
+# All filter values must match boss-cli constants exactly
+
+# Search keywords (will run separate searches for each)
+keywords:
+  - "AI产品经理"
+  - "AI Product Manager"
+  - "AIGC产品经理"
+  - "大模型产品经理"
+  - "人工智能产品"
+
+# Target cities (boss-cli city names)
+cities:
+  - "北京"
+  - "上海"
+  - "杭州"
+  - "深圳"
+
+# Salary range filter (pick ONE from boss-cli codes)
+# Options: 3K以下, 3-5K, 5-10K, 10-15K, 15-20K, 20-30K, 30-50K, 50K以上
+salary: "20-30K"
+
+# Experience requirement
+# Options: 不限, 在校/应届, 1年以内, 1-3年, 3-5年, 5-10年, 10年以上
+experience: "不限"
+
+# Degree requirement
+# Options: 不限, 大专, 本科, 硕士, 博士
+degree: "本科"
+
+# Industry preference (leave empty for all)
+# Options: 互联网, 人工智能, 软件/信息服务, 电子商务, 游戏, etc.
+industries:
+  - "人工智能"
+  - "互联网"
+  - "软件/信息服务"
+
+# Company scale preference (leave empty for all)
+# Options: 0-20人, 20-99人, 100-499人, 500-999人, 1000-9999人, 10000人以上
+company_scale: ""
+
+# Job type: 全职, 兼职, 实习
+job_type: "全职"
+
+# Max results per keyword+city combination
+max_per_search: 30
+
+# ── Post-scrape soft filters (applied after fetching) ──
+# These filter the scraped results before expensive LLM steps
+
+soft_filters:
+  # Exclude companies by name substring
+  exclude_companies:
+    - "外包"
+    - "人力"
+    - "outsourcing"
+
+  # Exclude job titles containing these keywords
+  exclude_titles:
+    - "销售"
+    - "客服"
+    - "运营"
+
+  # Minimum salary floor (in K/month, parsed from salaryDesc like "20-30K")
+  min_salary_k: 15
+
+  # Required skills (job must mention at least one)
+  prefer_skills:
+    - "AI"
+    - "大模型"
+    - "LLM"
+    - "产品"
+    - "GPT"
+    - "AIGC"
+    - "NLP"
+    - "机器学习"
