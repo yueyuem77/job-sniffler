@@ -1,212 +1,159 @@
 # job-sniffler
 
-A CLI pipeline that sniffs out AI Product Manager roles on BOSS直聘, filters them to your preferences, and pushes a clean summary to a Feishu (飞书) spreadsheet — all from the terminal.
-
-**Phase 1** covers scraping, filtering, and Feishu output. Phase 2 (planned) will add AI scoring, company research, and auto-apply.
-
----
+A CLI pipeline that sniffs out AI Product Manager roles on BOSS直聘, fetches full JD details, and pushes a clean dashboard to Feishu (飞书) — all from the terminal.
 
 ## How it works
 
 ```
-boss-cli export          job_sniffler/scraper.py       lark-cli sheets +create
-  (BOSS直聘 API)   --->    (soft filters)          --->   (Feishu spreadsheet)
-      |                        |                              |
-  raw JSON              normalized JSON                 dashboard URL
+opencli boss search        fetch_with_details.py       lark-cli sheets +create
+  (Browser Bridge)   --->    (cache + merge)       --->   (Feishu spreadsheet)
 ```
 
-1. **Scrape** — Calls `boss-cli export` for each keyword + city combo defined in your profile. Zero LLM tokens spent.
-2. **Filter** — Applies soft filters: salary floor, skill keywords, company/title blacklists. Removes noise before any expensive step.
-3. **Output** — Saves filtered results to local JSON, then optionally creates a Feishu spreadsheet via `lark-cli`.
+1. **Search** — Uses opencli Browser Bridge to search BOSS直聘 through your browser's live session. No token expiry.
+2. **Detail** — Fetches full JD for each job via `opencli boss detail`. Results are cached in `data/jd_cache.json` so re-runs skip already-fetched jobs.
+3. **Push** — Creates a Feishu spreadsheet with all job data in a dedicated folder.
 
 ## Quick start
 
 ### Prerequisites
 
-- Python 3.12+
-- [uv](https://github.com/astral-sh/uv) (Python package manager)
 - Node.js 18+ with npm
-- A BOSS直聘 account (with the mobile app for QR login)
-- A Feishu developer app ([create one here](https://open.feishu.cn/app))
+- Python 3.12+ with [uv](https://github.com/astral-sh/uv)
+- Chrome or Arc browser
+- A BOSS直聘 account (logged in via browser)
+- A Feishu account
 
-### 1. Clone and install
+### 1. Install
 
 ```bash
 git clone https://github.com/yueyuem77/job-sniffler.git
 cd job-sniffler
-
-# Install Python dependencies
 uv sync
 
-# Install boss-cli (BOSS直聘 scraper)
-uv tool install kabi-boss-cli
+# Install opencli (Browser Bridge for BOSS直聘)
+npm install -g @jackwener/opencli
 
-# Install lark-cli (Feishu CLI)
+# Install lark-cli (Feishu)
 npm install -g @larksuite/cli
 npx skills add larksuite/cli -y -g
 ```
 
-> **Note:** The Feishu CLI package is `@larksuite/cli`, NOT `@lark-opdev/cli`. The latter is a deprecated/different package.
+### 2. Set up Browser Bridge
 
-### 2. Authenticate
+1. Download `opencli-extension.zip` from [opencli releases](https://github.com/jackwener/opencli/releases)
+2. Open `chrome://extensions/` → Enable Developer Mode
+3. Click "Load unpacked" → select the extension folder
+4. Verify: `opencli doctor` should show all green
 
-#### BOSS直聘
+### 3. Authenticate
 
+**BOSS直聘** — Just log into [zhipin.com](https://www.zhipin.com) in your browser. That's it. opencli reuses the browser session directly.
+
+**Feishu:**
 ```bash
-boss login
+lark-cli config init --new       # Creates app, opens browser for setup
+lark-cli auth login --recommend  # OAuth login
 ```
-
-This extracts cookies from your browser. You must be logged into [zhipin.com](https://www.zhipin.com) in Chrome/Arc/Firefox first.
-
-#### Feishu
-
-```bash
-lark-cli config init --new   # Creates a Feishu app, opens browser for setup
-lark-cli auth login --recommend  # OAuth login, opens browser for authorization
-```
-
-### 3. Edit your profile
-
-Edit `config/profile.yaml` to match your target role:
-
-```yaml
-keywords:
-  - "AI产品经理"
-  - "AIGC产品经理"
-cities:
-  - "深圳"
-  - "北京"
-salary: "20-30K"
-experience: "不限"
-max_per_search: 30
-
-soft_filters:
-  exclude_companies: ["外包", "人力"]
-  exclude_titles: ["销售", "客服"]
-  min_salary_k: 15
-  prefer_skills: ["AI", "大模型", "LLM", "产品"]
-```
-
-See `config/profile.yaml` for the full template with all available filter options.
 
 ### 4. Run
 
 ```bash
-# Full pipeline: scrape -> filter -> save to data/
-uv run sniff sniff
+# Search 4 pages of AI PM jobs in Shenzhen + fetch JD details
+python3 scripts/fetch_with_details.py "AI产品经理" 深圳 4
 
-# With Feishu push
-uv run sniff sniff --feishu-title "AI PM Jobs - 2026-04-01"
-
-# Push an existing JSON file to Feishu
-uv run sniff push data/jobs_2026-04-01.json --title "My Job Search"
-
-# View current profile
-uv run sniff show-profile
-
-# Re-filter without re-scraping
-uv run sniff refilter data/raw_jobs.json
+# Push results to Feishu spreadsheet
+python3 scripts/push_to_feishu.py data/jobs_with_jd.json --title "AI PM 深圳"
 ```
+
+Output files:
+- `data/listings.json` — raw search results
+- `data/jd_cache.json` — persistent JD cache (keyed by security_id)
+- `data/jobs_with_jd.json` — merged final output
+
+### 5. Customize search
+
+Edit `config/profile.yaml` for keywords, cities, salary range, and filters.
+
+The fetch script accepts arguments directly:
+
+```bash
+python3 scripts/fetch_with_details.py <keyword> <city> <pages> [output_file]
+
+# Examples
+python3 scripts/fetch_with_details.py "AIGC产品经理" 北京 2
+python3 scripts/fetch_with_details.py "AI Product Manager" 上海 3 data/shanghai.json
+```
+
+## Feishu spreadsheet columns
+
+| Column | Source |
+|--------|--------|
+| 职位 | search |
+| 公司 | search |
+| 薪资 | search |
+| 城市 | search |
+| 经验 | search |
+| 学历 | search |
+| 技能标签 | detail |
+| JD描述 | detail |
+| 福利 | detail |
+| 行业 | detail |
+| 规模 | detail |
+| 融资阶段 | detail |
+| 招聘者 | detail |
+| 活跃时间 | detail |
+| 链接 | search |
 
 ## Project structure
 
 ```
 job-sniffler/
 ├── config/
-│   └── profile.yaml          # Your search filters and preferences
-├── data/                      # Output JSONs (gitignored)
-├── job_sniffler/
-│   ├── __init__.py
-│   ├── cli.py                 # Click CLI: sniff, push, show-profile, refilter
-│   ├── scraper.py             # boss-cli wrapper + soft filter engine
-│   └── feishu.py              # lark-cli wrapper for spreadsheet creation
-├── vendor/                    # Cloned dependency repos (gitignored)
-│   ├── boss-cli/              # github.com/jackwener/boss-cli
-│   ├── internship-scout/      # github.com/wkf16/internship-scout
-│   └── lark-cli/              # github.com/larksuite/cli
-├── pyproject.toml
-└── uv.lock
+│   └── profile.yaml              # Search filters and preferences
+├── data/                          # Output (gitignored)
+│   ├── listings.json              # Raw search results
+│   ├── jd_cache.json              # Persistent JD detail cache
+│   └── jobs_with_jd.json          # Final merged output
+├── scripts/
+│   ├── fetch_with_details.py      # Main pipeline: search → detail → save
+│   └── push_to_feishu.py          # Push JSON to Feishu spreadsheet
+├── job_sniffler/                  # Python package (CLI + modules)
+│   ├── cli.py
+│   ├── scraper.py
+│   └── feishu.py
+└── pyproject.toml
 ```
 
-## Known issues and troubleshooting
+## Troubleshooting
 
-### `__zp_stoken__` expired / 环境异常
+### opencli doctor shows "Extension: not connected"
 
-```
-❌ 导出失败: 环境异常 (__zp_stoken__ 已过期)。请重新登录: boss logout && boss login
-```
+Make sure Chrome/Arc is running with the opencli Browser Bridge extension enabled. The extension must be loaded unpacked from the release zip.
 
-**Why:** `__zp_stoken__` is BOSS直聘's anti-scraping cookie. It is generated by client-side JavaScript in the browser and expires quickly. The QR login flow cannot obtain it because it's JS-generated — only browser cookie extraction works.
+### Search returns 0 jobs
 
-**Fix:**
-1. Open [zhipin.com](https://www.zhipin.com) in your browser and make sure you're logged in
-2. Hard refresh the page (Cmd+Shift+R) to regenerate the token
-3. Immediately run `boss login` to grab fresh cookies
-4. Immediately run your export — the token is short-lived
+- Verify you're logged into zhipin.com in your browser
+- Run `opencli doctor` to check connectivity
+- Try a direct test: `opencli boss search "产品经理" --city 深圳 --limit 3 -f json --verbose`
 
-### macOS Keychain prompts during `boss login`
+### Some detail fetches fail
 
-```
-"boss" wants to use your confidential information stored in "Chrome Safe Storage" in your keychain.
-```
+A few failures per run are normal (rate limiting or missing pages). The cache means re-running the script will only fetch the missing ones. Failed jobs still appear in the output — just without JD.
 
-**Why:** `browser-cookie3` needs Keychain access to decrypt Chrome/Arc's encrypted cookies. This is expected behavior on macOS.
+### lark-cli package confusion
 
-**Fix:** Click **"Always Allow"** (not just "Allow") so it stops asking on every run.
+The correct package is `@larksuite/cli`, **not** `@lark-opdev/cli`.
 
-### `PermissionError: ~/.config/boss-cli`
+### macOS Keychain prompts (boss-cli legacy)
 
-```
-PermissionError: [Errno 13] Permission denied: '/Users/<you>/.config/boss-cli'
-```
-
-**Why:** On some macOS setups, `~/.config/` is owned by root.
-
-**Fix:**
-```bash
-sudo chown $(whoami):staff ~/.config
-mkdir -p ~/.config/boss-cli
-boss login
-```
-
-### lark-cli: `command not found`
-
-**Why:** You may have installed the wrong npm package (`@lark-opdev/cli` instead of `@larksuite/cli`).
-
-**Fix:**
-```bash
-npm uninstall -g @lark-opdev/cli   # remove wrong package
-npm install -g @larksuite/cli       # install correct one
-npx skills add larksuite/cli -y -g  # install CLI skills
-```
-
-### lark-cli: `config init` hangs in non-interactive mode
-
-`lark-cli config init` requires a terminal for interactive mode. In CI or non-TTY contexts:
-
-```bash
-lark-cli config init --new
-# This outputs a verification URL — open it in a browser to complete setup
-```
-
-### QR login fails with missing cookies
-
-```
-❌ 二维码登录未拿到完整的 Web 登录态，缺少关键 Cookie: __zp_stoken__
-```
-
-**Why:** The QR login HTTP flow cannot generate `__zp_stoken__` (it's a client-side JS token). This is a fundamental limitation of the QR approach.
-
-**Fix:** You must use browser cookie extraction instead:
-1. Log into zhipin.com in your browser
-2. Run `boss login` (it will extract cookies from the browser)
+If using the old `boss-cli` approach: click "Always Allow" when Keychain prompts appear. The opencli approach avoids this entirely.
 
 ## Roadmap
 
-- [x] **Phase 1:** Scrape + filter + Feishu spreadsheet output
-- [ ] **Phase 2:** AI scoring (clarity / tech stack / role signal, A-F grades)
+- [x] **Phase 1:** Search + JD detail + Feishu spreadsheet
+- [ ] **Phase 2:** AI scoring (role fit, tech stack, clarity — A-F grades)
 - [ ] **Phase 3:** Company research subagent (funding, news, team size)
-- [ ] **Phase 4:** Auto-apply with greeting customization + anti-ban
+- [ ] **Phase 4:** Auto-apply with greeting customization
 - [ ] Scheduled daily runs
 - [ ] Feishu Base (多维表格) dashboard with charts
 
@@ -214,9 +161,9 @@ lark-cli config init --new
 
 | Tool | Purpose | Install |
 |------|---------|---------|
-| [boss-cli](https://github.com/jackwener/boss-cli) | BOSS直聘 API scraper | `uv tool install kabi-boss-cli` |
-| [lark-cli](https://github.com/larksuite/cli) | Feishu spreadsheet/dashboard | `npm install -g @larksuite/cli` |
-| [internship-scout](https://github.com/wkf16/internship-scout) | AI scoring reference (Phase 2) | Cloned in `vendor/` |
+| [opencli](https://github.com/jackwener/opencli) | Browser Bridge for BOSS直聘 | `npm install -g @jackwener/opencli` |
+| [lark-cli](https://github.com/larksuite/cli) | Feishu spreadsheet output | `npm install -g @larksuite/cli` |
+| [boss-cli](https://github.com/jackwener/boss-cli) | Legacy BOSS直聘 scraper | `uv tool install kabi-boss-cli` |
 
 ## License
 

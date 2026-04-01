@@ -14,7 +14,8 @@ FOLDER_TOKEN = "YARofjBHNltdI0dJxU7cpADonmg"
 
 HEADERS = [
     "职位", "公司", "薪资", "城市", "经验", "学历",
-    "技能标签", "JD描述", "状态", "收录日期", "来源",
+    "技能标签", "JD描述", "福利", "行业", "规模", "融资阶段",
+    "招聘者", "活跃时间", "链接", "来源",
 ]
 
 
@@ -22,32 +23,25 @@ def push(jobs: list[dict], title: str) -> str | None:
     """Create spreadsheet in the Job Sniffler folder. Returns URL."""
     rows = []
     for job in jobs:
-        skills = job.get("skills", [])
-        if isinstance(skills, list):
-            skill_str = ", ".join(skills)
-        else:
-            skill_str = str(skills)
-
-        # Build location from raw fields or normalized
-        location = job.get("location", "")
-        if not location:
-            area = job.get("areaDistrict", "")
-            biz = job.get("businessDistrict", "")
-            location = f"{job.get('cityName', '')} {area} {biz}".strip()
-
-        jd = job.get("jd", "")
+        # Support both opencli (name/company/area) and boss-cli (jobName/brandName) fields
+        jd = job.get("description", job.get("jd", ""))
 
         rows.append([
-            job.get("jobName", job.get("title", "")),
-            job.get("brandName", job.get("company", "")),
-            job.get("salaryDesc", job.get("salary", "")),
-            location,
-            job.get("jobExperience", job.get("experience", "")),
-            job.get("jobDegree", job.get("education", "")),
-            skill_str,
+            job.get("name", job.get("jobName", job.get("title", ""))),
+            job.get("company", job.get("brandName", "")),
+            job.get("salary", job.get("salaryDesc", "")),
+            job.get("area", job.get("location", "")),
+            job.get("experience", job.get("jobExperience", "")),
+            job.get("degree", job.get("jobDegree", "")),
+            job.get("skills", ""),
             jd,
-            "has_jd" if jd else "no_jd",
-            date.today().isoformat(),
+            job.get("welfare", ""),
+            job.get("industry", ""),
+            job.get("scale", ""),
+            job.get("stage", ""),
+            job.get("boss_name", job.get("boss", "")),
+            job.get("active_time", ""),
+            job.get("url", ""),
             "boss直聘",
         ])
 
@@ -97,7 +91,7 @@ def main():
     with open(json_file, encoding="utf-8") as f:
         jobs = json.load(f)
 
-    with_jd = sum(1 for j in jobs if j.get("jd"))
+    with_jd = sum(1 for j in jobs if j.get("description") or j.get("jd"))
     print(f"[feishu] Loaded {len(jobs)} jobs ({with_jd} with JD) from {json_file}")
 
     url = push(jobs, title)
