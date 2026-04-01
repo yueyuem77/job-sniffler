@@ -5,25 +5,42 @@ from __future__ import annotations
 import json
 import subprocess
 
+# Default folder for all Job Sniffler spreadsheets
+DEFAULT_FOLDER_TOKEN = "YARofjBHNltdI0dJxU7cpADonmg"
 
-def create_spreadsheet(title: str, jobs: list[dict]) -> str | None:
+
+def create_spreadsheet(title: str, jobs: list[dict], folder_token: str = DEFAULT_FOLDER_TOKEN) -> str | None:
     """Create a new Feishu spreadsheet with job data via lark-cli.
 
     Returns the spreadsheet token on success, None on failure.
     """
-    headers = ["职位", "公司", "薪资", "城市", "经验", "学历", "技能标签", "状态", "收录日期", "来源"]
+    headers = ["职位", "公司", "薪资", "城市", "经验", "学历", "技能标签", "JD描述", "状态", "收录日期", "来源"]
 
     rows = []
     for job in jobs:
+        skills = job.get("skills", [])
+        if isinstance(skills, list):
+            skill_str = ", ".join(skills)
+        else:
+            skill_str = str(skills)
+
+        # Support both raw (brandName) and normalized (company) field names
+        location = job.get("location", "")
+        if not location:
+            area = job.get("areaDistrict", "")
+            biz = job.get("businessDistrict", "")
+            location = f"{job.get('cityName', '')} {area} {biz}".strip()
+
         rows.append([
-            job.get("title", ""),
-            job.get("company", ""),
-            job.get("salary", ""),
-            job.get("location", ""),
-            job.get("experience", ""),
-            job.get("education", ""),
-            ", ".join(job.get("skills", [])),
-            job.get("status", "pending"),
+            job.get("jobName", job.get("title", "")),
+            job.get("brandName", job.get("company", "")),
+            job.get("salaryDesc", job.get("salary", "")),
+            location,
+            job.get("jobExperience", job.get("experience", "")),
+            job.get("jobDegree", job.get("education", "")),
+            skill_str,
+            job.get("jd", ""),
+            "has_jd" if job.get("jd") else "no_jd",
             job.get("collected_at", ""),
             job.get("source", "boss直聘"),
         ])
@@ -36,6 +53,7 @@ def create_spreadsheet(title: str, jobs: list[dict]) -> str | None:
         "--title", title,
         "--headers", headers_json,
         "--data", data_json,
+        "--folder-token", folder_token,
     ]
 
     print(f"[feishu] Creating spreadsheet: {title} ({len(jobs)} rows)")
